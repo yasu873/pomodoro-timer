@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ポモドーロタイマー</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #1a1a2e;
+      color: #eee;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      user-select: none;
+    }
+
+    h1 {
+      font-size: 1.4rem;
+      letter-spacing: 0.2em;
+      color: #a8a8c8;
+      margin-bottom: 2rem;
+      text-transform: uppercase;
+    }
+
+    /* モード切り替えタブ */
+    .tabs {
+      display: flex;
+      gap: 0.5rem;
+      margin-bottom: 2.5rem;
+    }
+
+    .tab {
+      padding: 0.4rem 1.1rem;
+      border-radius: 20px;
+      border: none;
+      cursor: pointer;
+      font-size: 0.85rem;
+      background: #2a2a4a;
+      color: #888;
+      transition: all 0.2s;
+    }
+
+    .tab.active {
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    /* 進捗リング */
+    .ring-wrap {
+      position: relative;
+      width: 260px;
+      height: 260px;
+      margin-bottom: 2rem;
+    }
+
+    svg.ring {
+      transform: rotate(-90deg);
+      width: 260px;
+      height: 260px;
+    }
+
+    .ring-bg {
+      fill: none;
+      stroke: #2a2a4a;
+      stroke-width: 12;
+    }
+
+    .ring-progress {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 12;
+      stroke-linecap: round;
+      stroke-dasharray: 722;
+      stroke-dashoffset: 0;
+      transition: stroke-dashoffset 0.9s linear, stroke 0.4s;
+    }
+
+    .ring-center {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center;
+    }
+
+    .time-display {
+      font-size: 3.8rem;
+      font-weight: 700;
+      letter-spacing: -2px;
+      line-height: 1;
+    }
+
+    .session-label {
+      font-size: 0.8rem;
+      color: #777;
+      margin-top: 0.3rem;
+      letter-spacing: 0.1em;
+    }
+
+    /* コントロール */
+    .controls {
+      display: flex;
+      gap: 1.2rem;
+      margin-bottom: 2.5rem;
+    }
+
+    .btn {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      border: none;
+      cursor: pointer;
+      font-size: 1.3rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.15s, opacity 0.15s;
+    }
+
+    .btn:hover { opacity: 0.85; transform: scale(1.05); }
+    .btn:active { transform: scale(0.95); }
+
+    .btn-main {
+      width: 70px;
+      height: 70px;
+      font-size: 1.6rem;
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 0 24px color-mix(in srgb, var(--accent) 50%, transparent);
+    }
+
+    .btn-reset {
+      background: #2a2a4a;
+      color: #888;
+    }
+
+    /* セッションドット */
+    .sessions {
+      display: flex;
+      gap: 0.5rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #2a2a4a;
+      transition: background 0.3s;
+    }
+
+    .dot.done { background: var(--accent); }
+
+    /* 設定パネル */
+    .settings {
+      display: flex;
+      gap: 2rem;
+      font-size: 0.8rem;
+      color: #666;
+    }
+
+    .setting-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.3rem;
+    }
+
+    .setting-item span { color: #999; }
+
+    .setting-item input[type=number] {
+      width: 50px;
+      text-align: center;
+      background: #2a2a4a;
+      border: 1px solid #3a3a5a;
+      color: #eee;
+      border-radius: 6px;
+      padding: 0.3rem;
+      font-size: 0.9rem;
+    }
+
+    /* トースト通知 */
+    .toast {
+      position: fixed;
+      bottom: 2rem;
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: var(--accent);
+      color: #fff;
+      padding: 0.7rem 1.6rem;
+      border-radius: 24px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      transition: transform 0.4s cubic-bezier(.22,1,.36,1);
+      pointer-events: none;
+    }
+
+    .toast.show { transform: translateX(-50%) translateY(0); }
+
+    /* モード別アクセントカラー */
+    :root { --accent: #e05c5c; }
+    body.short-break { --accent: #5cb8e0; }
+    body.long-break  { --accent: #5ce07a; }
+  </style>
+</head>
+<body>
+  <h1>🍅 ポモドーロ</h1>
+
+  <div class="tabs">
+    <button class="tab active" data-mode="focus">集中</button>
+    <button class="tab" data-mode="short-break">短休憩</button>
+    <button class="tab" data-mode="long-break">長休憩</button>
+  </div>
+
+  <div class="ring-wrap">
+    <svg class="ring" viewBox="0 0 260 260">
+      <circle class="ring-bg" cx="130" cy="130" r="115"/>
+      <circle class="ring-progress" cx="130" cy="130" r="115"/>
+    </svg>
+    <div class="ring-center">
+      <div class="time-display" id="timeDisplay">25:00</div>
+      <div class="session-label" id="sessionLabel">セッション 1/4</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn btn-reset" id="btnReset" title="リセット">↺</button>
+    <button class="btn btn-main" id="btnStart" title="スタート">▶</button>
+    <button class="btn btn-reset" id="btnSkip" title="スキップ">⏭</button>
+  </div>
+
+  <div class="sessions" id="sessionDots"></div>
+
+  <div class="settings">
+    <div class="setting-item">
+      <span>集中 (分)</span>
+      <input type="number" id="setFocus" value="25" min="1" max="60">
+    </div>
+    <div class="setting-item">
+      <span>短休憩 (分)</span>
+      <input type="number" id="setShort" value="5" min="1" max="30">
+    </div>
+    <div class="setting-item">
+      <span>長休憩 (分)</span>
+      <input type="number" id="setLong" value="15" min="1" max="60">
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const CIRCUMFERENCE = 2 * Math.PI * 115; // ≈ 722.6
+
+    const state = {
+      mode: 'focus',      // 'focus' | 'short-break' | 'long-break'
+      running: false,
+      secondsLeft: 0,
+      totalSeconds: 0,
+      completedSessions: 0,
+      totalSessions: 4,
+      intervalId: null,
+    };
+
+    const durations = () => ({
+      focus:       parseInt(document.getElementById('setFocus').value)  * 60,
+      'short-break': parseInt(document.getElementById('setShort').value) * 60,
+      'long-break':  parseInt(document.getElementById('setLong').value)  * 60,
+    });
+
+    const $ = id => document.getElementById(id);
+    const ring = document.querySelector('.ring-progress');
+    const timeEl = $('timeDisplay');
+    const labelEl = $('sessionLabel');
+    const dotsEl = $('sessionDots');
+    const toastEl = $('toast');
+
+    function setMode(mode) {
+      state.mode = mode;
+      document.body.className = mode === 'focus' ? '' : mode;
+      document.querySelectorAll('.tab').forEach(t =>
+        t.classList.toggle('active', t.dataset.mode === mode)
+      );
+      reset(false);
+    }
+
+    function reset(announce = true) {
+      clearInterval(state.intervalId);
+      state.running = false;
+      state.totalSeconds = durations()[state.mode];
+      state.secondsLeft = state.totalSeconds;
+      $('btnStart').textContent = '▶';
+      render();
+    }
+
+    function toggle() {
+      if (state.running) {
+        clearInterval(state.intervalId);
+        state.running = false;
+        $('btnStart').textContent = '▶';
+      } else {
+        state.running = true;
+        $('btnStart').textContent = '⏸';
+        state.intervalId = setInterval(tick, 1000);
+      }
+    }
+
+    function tick() {
+      state.secondsLeft--;
+      render();
+      if (state.secondsLeft <= 0) {
+        clearInterval(state.intervalId);
+        state.running = false;
+        $('btnStart').textContent = '▶';
+        onComplete();
+      }
+    }
+
+    function onComplete() {
+      if (state.mode === 'focus') {
+        state.completedSessions++;
+        renderDots();
+        if (state.completedSessions >= state.totalSessions) {
+          showToast('🎉 4セッション完了！長休憩をどうぞ');
+          state.completedSessions = 0;
+          renderDots();
+          setMode('long-break');
+        } else {
+          showToast('✅ 集中完了！短休憩にしましょう');
+          setMode('short-break');
+        }
+      } else {
+        showToast('⚡ 休憩終了！集中モードへ');
+        setMode('focus');
+      }
+      // デスクトップ通知
+      if (Notification.permission === 'granted') {
+        new Notification('ポモドーロ', { body: toastEl.textContent });
+      }
+    }
+
+    function skip() {
+      clearInterval(state.intervalId);
+      state.running = false;
+      onComplete();
+    }
+
+    function render() {
+      const m = Math.floor(state.secondsLeft / 60).toString().padStart(2, '0');
+      const s = (state.secondsLeft % 60).toString().padStart(2, '0');
+      timeEl.textContent = `${m}:${s}`;
+
+      const ratio = state.totalSeconds > 0 ? state.secondsLeft / state.totalSeconds : 1;
+      ring.style.strokeDasharray = CIRCUMFERENCE;
+      ring.style.strokeDashoffset = CIRCUMFERENCE * (1 - ratio);
+
+      const modeLabel = { focus: '集中', 'short-break': '短休憩', 'long-break': '長休憩' }[state.mode];
+      labelEl.textContent = state.mode === 'focus'
+        ? `セッション ${state.completedSessions + 1}/${state.totalSessions}`
+        : modeLabel;
+    }
+
+    function renderDots() {
+      dotsEl.innerHTML = '';
+      for (let i = 0; i < state.totalSessions; i++) {
+        const d = document.createElement('div');
+        d.className = 'dot' + (i < state.completedSessions ? ' done' : '');
+        dotsEl.appendChild(d);
+      }
+    }
+
+    let toastTimer;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3000);
+    }
+
+    // イベント
+    $('btnStart').addEventListener('click', toggle);
+    $('btnReset').addEventListener('click', () => reset());
+    $('btnSkip').addEventListener('click', skip);
+
+    document.querySelectorAll('.tab').forEach(tab => {
+      tab.addEventListener('click', () => setMode(tab.dataset.mode));
+    });
+
+    ['setFocus','setShort','setLong'].forEach(id => {
+      $(id).addEventListener('change', () => { if (!state.running) reset(false); });
+    });
+
+    // 通知許可リクエスト
+    if (Notification.permission === 'default') {
+      Notification.requestPermission();
+    }
+
+    // 初期化
+    reset(false);
+    renderDots();
+  </script>
+</body>
+</html>
